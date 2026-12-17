@@ -25,15 +25,15 @@ PADDLE_SPEED = 300
 
 local smashStates
 
-local function resetSmashStates()
+function resetSmashStates()
     smashStates = {
         [1] = { ready = true, touches = 0 },
         [2] = { ready = true, touches = 0 }
     }
 end
 
-local function recordSmashTouch(playerNumber)
-    local smashState = smashStates[playerNumber]
+function recordSmashTouch(playerNumber)
+    smashState = smashStates[playerNumber]
     if not smashState.ready then
         smashState.touches = smashState.touches + 1
         if smashState.touches >= 5 then
@@ -55,8 +55,8 @@ function love.load()
     love.graphics.setFont(smallFont)
 
     love.window.setMode(WINDOW_WIDTH, WINDOW_HEIGHT, {
-        resizable = false,
-        fullscreen = true,
+        resizable = true,
+        fullscreen = false,
         vsync = true
     })
 
@@ -75,6 +75,11 @@ function love.load()
 
     gameState = 'start'
 end
+
+function love.resize(w, h)
+    push.resize(w, h)
+end
+
 
 function love.update(dt)
     if gameState == 'serve' then
@@ -105,7 +110,7 @@ function love.update(dt)
 
         if ball:collides(player2) then
             local player2Smash = smashStates[2]
-            if player2Smash.ready and love.keyboard.isDown('m') then
+            if player2Smash.ready and love.keyboard.isDown(';') then
                 ball.dx = -ball.dx * 1.30
                 ball.dy = ball.dy * 1.30
                 player2Smash.ready = false
