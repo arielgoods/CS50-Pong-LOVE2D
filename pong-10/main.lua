@@ -22,8 +22,9 @@ VIRTUAL_WIDTH = 432
 VIRTUAL_HEIGHT = 243
 
 PADDLE_SPEED = 300
+AI_SPEED = 180
 
-local smashStates
+smashStates = nil
 
 function resetSmashStates()
     smashStates = {
@@ -72,6 +73,9 @@ function love.load()
     player1 = Paddle(10, 30, 5, 30)
     player2 = Paddle(VIRTUAL_WIDTH - 10, VIRTUAL_HEIGHT - 30, 5, 30 )
     ball = Ball(VIRTUAL_WIDTH / 2 - 2, VIRTUAL_HEIGHT / 2 - 2, 4, 4)
+    ballCenter = ball.y + ball.height / 2
+    paddleCenter = player2.y + player2.height / 2
+    serveTimer = 0
 
     gameState = 'start'
 end
@@ -82,6 +86,7 @@ end
 
 
 function love.update(dt)
+    -- Serve the ball to the player who won the last point
     if gameState == 'serve' then
         ball.dy = math.random(2) == 1 and -80 or 80
 
@@ -89,11 +94,15 @@ function love.update(dt)
             ball.dx = math.random(140, 200)
         else
             ball.dx = -math.random(140, 200)
+            serveTimer = serveTimer + dt
+            if serveTimer >= 2 then
+                gameState = 'play'
+            end
         end
 
     elseif gameState == 'play' then
         if ball:collides(player1) then
-            local player1Smash = smashStates[1]
+            player1Smash = smashStates[1]
             if player1Smash.ready and love.keyboard.isDown('x') then
                 ball.dx = -ball.dx * 1.30
                 ball.dy = ball.dy * 1.30
@@ -107,10 +116,9 @@ function love.update(dt)
             love.audio.newSource('Audio/hit.wav', 'static'):play()
             ball.x = player1.x + 5
         end
-
         if ball:collides(player2) then
-            local player2Smash = smashStates[2]
-            if player2Smash.ready and love.keyboard.isDown(';') then
+            player2Smash = smashStates[2]
+            if player2Smash.ready and math.random(4) == 1 then
                 ball.dx = -ball.dx * 1.30
                 ball.dy = ball.dy * 1.30
                 player2Smash.ready = false
@@ -144,9 +152,10 @@ function love.update(dt)
             if player2Score == 5 then
                 winningPlayer = 2
                 gameState = 'done'
-                love.audio.newSource('Audio/win.wav', 'static'):play()
+                love.audio.newSource('Audio/lose.mp3', 'static'):play()
             else
                 gameState = 'serve'
+                serveTimer = 0
                 ball:reset()
                 love.audio.newSource('Audio/point.wav', 'static'):play()
             end
@@ -164,6 +173,7 @@ function love.update(dt)
                 love.audio.newSource('Audio/win.wav', 'static'):play()
             else
                 gameState = 'serve'
+                serveTimer = 0
                 ball:reset()
                 love.audio.newSource('Audio/point.wav', 'static'):play()
             end
@@ -172,19 +182,26 @@ function love.update(dt)
     end
 
     -- Player 1 movement
-    if love.keyboard.isDown('w') then
+    if love.keyboard.isDown('up') then
         player1.dy = -PADDLE_SPEED
-    elseif love.keyboard.isDown('s') then
+    elseif love.keyboard.isDown('down') then
         player1.dy = PADDLE_SPEED
     else
         player1.dy = 0
     end
 
-    -- Player 2 movement
-    if love.keyboard.isDown('up') then
-        player2.dy = -PADDLE_SPEED
-    elseif love.keyboard.isDown('down') then
-        player2.dy = PADDLE_SPEED
+    -- Basic AI: follow the ball when it is moving toward Player 2.
+    if gameState == 'play' and ball.dx > 0 then
+        ballCenter = ball.y + ball.height / 2
+        paddleCenter = player2.y + player2.height / 2
+
+        if ballCenter < paddleCenter - 10 then
+            player2.dy = -AI_SPEED
+        elseif ballCenter > paddleCenter + 10 then
+            player2.dy = AI_SPEED 
+        else
+            player2.dy = 0
+        end
     else
         player2.dy = 0
     end
@@ -207,12 +224,14 @@ function love.keypressed(key)
 
         if gameState == 'start' then
             gameState = 'serve'
+            serveTimer = 0
 
-        elseif gameState == 'serve' then
+        elseif gameState == 'serve' and servingPlayer == 1 then
             gameState = 'play'
 
         elseif gameState == 'done' then
             gameState = 'serve'
+            serveTimer = 0
 
             ball:reset()
 
@@ -248,7 +267,12 @@ function love.draw()
         love.graphics.setFont(smallFont)
         love.graphics.printf('Player ' .. tostring(servingPlayer) .. "'s serve!",
             0, 10, VIRTUAL_WIDTH, 'center')
-        love.graphics.printf('Press Space to serve!', 0, 20, VIRTUAL_WIDTH, 'center')
+
+        if servingPlayer == 1 then
+            love.graphics.printf('Press Space to serve!', 0, 20, VIRTUAL_WIDTH, 'center')
+        else
+            love.graphics.printf('Wait for player 2 to serve!', 0, 20, VIRTUAL_WIDTH, 'center')
+        end
 
     elseif gameState == 'play' then
         -- No UI messages during play
@@ -274,13 +298,13 @@ function love.draw()
 end
 
 function drawSmashStatus(playerNumber, textX, barX, alignment)
-    local smashState = smashStates[playerNumber]
-    local text = smashState.ready
+    smashState = smashStates[playerNumber]
+    text = smashState.ready
         and 'P' .. playerNumber .. ' Smash Ready'
         or 'P' .. playerNumber .. ' Smash ' .. smashState.touches .. '/5'
-    local barWidth = 80
-    local barY = VIRTUAL_HEIGHT - 8
-    local progress = smashState.ready and 1 or smashState.touches / 5
+    barWidth = 80
+    barY = VIRTUAL_HEIGHT - 8
+    progress = smashState.ready and 1 or smashState.touches / 5
 
     love.graphics.setFont(smallFont)
     love.graphics.setColor(1, 1, 1, 1)
